@@ -3,10 +3,11 @@
     "step": {
       "user": {
         "title": "Govee Uplighter (local)",
-        "description": "IP address of the H60B0 lamp. Enable LAN Control for it in the Govee Home app first; a DHCP reservation on the router keeps the address stable.",
+        "description": "Model and IP address of the lamp: H60B0 (Uplighter, 3 zones) or H6076 (Floor Lamp Basic, 7-segment column). Enable LAN Control for it in the Govee Home app first; a DHCP reservation on the router keeps the address stable.",
         "data": {
           "host": "IP address",
-          "name": "Name"
+          "name": "Name",
+          "model": "Model"
         }
       },
       "reconfigure": {
@@ -40,6 +41,11 @@
       "flow": {
         "name": "Flow"
       }
+    },
+    "switch": {
+      "gradient": {
+        "name": "Gradient"
+      }
     }
   },
   "services": {
@@ -49,7 +55,7 @@
       "fields": {
         "segments": {
           "name": "Segments",
-          "description": "Numbers 1 to 8, clockwise from the top."
+          "description": "H60B0: 1 to 8, clockwise from the top. H6076: 1 to 7, from the bottom."
         },
         "rgb_color": {
           "name": "Colour",

@@ -3,10 +3,11 @@
     "step": {
       "user": {
         "title": "Govee Uplighter (local)",
-        "description": "Adresse IP du lampadaire H60B0. Activez d'abord son « Contrôle LAN » dans l'app Govee Home ; une réservation DHCP sur la box garde l'adresse fixe.",
+        "description": "Modèle et adresse IP du lampadaire : H60B0 (Uplighter, 3 zones) ou H6076 (Floor Lamp Basic, colonne de 7 segments). Activez d'abord son « Contrôle LAN » dans l'app Govee Home ; une réservation DHCP sur la box garde l'adresse fixe.",
         "data": {
           "host": "Adresse IP",
-          "name": "Nom"
+          "name": "Nom",
+          "model": "Modèle"
         }
       },
       "reconfigure": {
@@ -40,6 +41,11 @@
       "flow": {
         "name": "Débit"
       }
+    },
+    "switch": {
+      "gradient": {
+        "name": "Dégradé"
+      }
     }
   },
   "services": {
@@ -49,7 +55,7 @@
       "fields": {
         "segments": {
           "name": "Segments",
-          "description": "Numéros 1 à 8, dans le sens horaire depuis le haut."
+          "description": "H60B0 : 1 à 8, dans le sens horaire depuis le haut. H6076 : 1 à 7, depuis le bas."
         },
         "rgb_color": {
           "name": "Couleur",

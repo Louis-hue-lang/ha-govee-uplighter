@@ -17,7 +17,7 @@ set_segments:
       selector:
         color_temp:
           unit: kelvin
-          min: 2700
+          min: 2200
           max: 6500
     brightness_pct:
       selector:

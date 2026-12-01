@@ -23,7 +23,7 @@ class UplighterEntity(Entity):
             identifiers={(DOMAIN, hub.entry.entry_id)},
             name=hub.entry.title,
             manufacturer="Govee",
-            model="H60B0 Uplighter",
+            model={"H60B0": "H60B0 Uplighter", "H6076": "H6076 Floor Lamp Basic"}.get(hub.sku, hub.sku),
         )
 
     async def async_added_to_hass(self) -> None:

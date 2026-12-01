@@ -3,6 +3,10 @@ from __future__ import annotations
 
 DOMAIN = "govee_uplighter"
 DEFAULT_NAME = "Lampadaire Govee"
+CONF_MODEL = "model"
+# Modèle -> famille de commandes ; les entrées créées avant le choix du modèle sont des H60B0
+MODELS = {"H60B0": "sections", "H6076": "segments"}
+DEFAULT_MODEL = "H60B0"
 LAMP_PORT = 4003
 MIN_GAP = 0.15  # s : un message arrivé pendant que la lampe traite le précédent peut être perdu
 MAX_FRAMES = 12  # la lampe a ignoré en bloc des messages de 24 trames

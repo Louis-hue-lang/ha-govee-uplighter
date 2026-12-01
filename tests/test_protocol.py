@@ -64,3 +64,35 @@ def test_lamp_off_is_power_only():
 def test_flow_clamped():
     u = P.Uplighter()
     assert hexf(u.apply({"flow": 250})[0]).startswith("33 05 2c 01 03 64")
+
+
+# -- H6076 ---------------------------------------------------------------------------------------
+
+def test_h6076_segment_frames_match_live_test():
+    # Trames envoyées le 2026-12-02 et vérifiées en photo sur la lampe de Louis
+    assert hexf(P.f_seg_rgb(255, 0, 0, 0x07)).startswith("33 05 15 01 ff 00 00 00 00 00 00 00 07 00")
+    assert hexf(P.f_seg_brightness(10, 0x01)).startswith("33 05 15 02 0a 01 00")
+    assert hexf(P.f_gradient(True)).startswith("33 14 01")
+
+
+def test_h6076_segments_grouped_by_colour():
+    lamp = P.SegmentLamp()
+    cmds, frames = lamp.apply_all({"segments": {0: {"rgb": (255, 0, 0)}, 1: {"rgb": (255, 0, 0)}, 6: {"rgb": (0, 0, 255)}}})
+    f = [hexf(x) for x in frames]
+    assert any(x.startswith("33 05 15 01 ff 00 00 00 00 00 00 00 03 00") for x in f)
+    assert any(x.startswith("33 05 15 01 00 00 ff 00 00 00 00 00 40 00") for x in f)
+    assert lamp.power["mode"] == "segments"
+
+
+def test_h6076_whole_lamp_uses_documented_commands():
+    lamp = P.SegmentLamp()
+    cmds, frames = lamp.apply_all({"lamp": {"on": True, "kelvin": 2000, "brightness": 128}})
+    assert ("colorwc", {"color": {"r": 0, "g": 0, "b": 0}, "colorTemInKelvin": 2200}) in cmds  # borné à 2200 K
+    assert ("brightness", {"value": 50}) in cmds and frames == []
+    assert lamp.apply_all({"lamp": {"on": False}}) == ([("turn", {"value": 0})], [])
+
+
+def test_h6076_segment_off_is_black():
+    lamp = P.SegmentLamp()
+    _, frames = lamp.apply_all({"segments": {3: {"on": False}}})
+    assert hexf(frames[0]).startswith("33 05 15 01 00 00 00 00 00 00 00 00 08 00")

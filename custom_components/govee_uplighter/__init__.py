@@ -1,4 +1,5 @@
-"""Govee Uplighter (local) : zones, anneau, blanc par zone et débit du H60B0 par le réseau local."""
+"""Govee Uplighter (local) : lampadaires Govee H60B0 (zones, anneau, débit) et H6076 (segments, dégradé),
+commandés par le réseau local."""
 from __future__ import annotations
 
 import asyncio
@@ -12,11 +13,11 @@ from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from .const import BATCH_WINDOW, LAMP_PORT, MAX_FRAMES, MIN_GAP, SIGNAL_UPDATE
-from .protocol import Uplighter
+from .const import BATCH_WINDOW, CONF_MODEL, DEFAULT_MODEL, LAMP_PORT, MAX_FRAMES, MIN_GAP, MODELS, SIGNAL_UPDATE
+from .protocol import SegmentLamp, Uplighter
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.LIGHT, Platform.NUMBER]
+PLATFORMS = {"sections": [Platform.LIGHT, Platform.NUMBER], "segments": [Platform.LIGHT, Platform.SWITCH]}
 
 
 class _Sender(asyncio.DatagramProtocol):
@@ -30,7 +31,9 @@ class UplighterHub:
         self.hass = hass
         self.entry = entry
         self.host: str = entry.data[CONF_HOST]
-        self.model = Uplighter()
+        self.sku: str = entry.data.get(CONF_MODEL, DEFAULT_MODEL)
+        self.family = MODELS[self.sku]
+        self.model = SegmentLamp() if self.family == "segments" else Uplighter()
         self._pending: dict = {}
         self._timer: asyncio.TimerHandle | None = None
         self._lock = asyncio.Lock()
@@ -71,15 +74,19 @@ class UplighterHub:
     @callback
     def _flush(self) -> None:
         pending, self._pending, self._timer = self._pending, {}, None
-        frames = self.model.apply(pending)
+        cmds, frames = self.model.apply_all(pending)
         async_dispatcher_send(self.hass, self.signal)
-        if frames:
-            self.entry.async_create_background_task(self.hass, self.async_send(frames), "govee_uplighter_send")
+        if cmds or frames:
+            self.entry.async_create_background_task(self.hass, self.async_send(frames, cmds), "govee_uplighter_send")
 
-    async def async_send(self, frames: list[bytes]) -> None:
+    async def async_send(self, frames: list[bytes], cmds: list[tuple[str, dict]] | None = None) -> None:
+        """Commandes LAN documentées d'abord, puis les trames ptReal, chaque message espacé de MIN_GAP."""
+        msgs = [({"msg": {"cmd": c, "data": d}}, f"{c} {d}") for c, d in cmds or []]
         for i in range(0, len(frames), MAX_FRAMES):
             chunk = frames[i : i + MAX_FRAMES]
-            msg = {"msg": {"cmd": "ptReal", "data": {"command": [base64.b64encode(f).decode() for f in chunk]}}}
+            msgs.append(({"msg": {"cmd": "ptReal", "data": {"command": [base64.b64encode(f).decode() for f in chunk]}}},
+                         " | ".join(f.hex(" ") for f in chunk)))
+        for msg, text in msgs:
             async with self._lock:
                 wait = self._last + MIN_GAP - time.monotonic()
                 if wait > 0:
@@ -88,14 +95,14 @@ class UplighterHub:
                     return
                 self._transport.sendto(json.dumps(msg).encode())
                 self._last = time.monotonic()
-            _LOGGER.debug("-> %s : %s", self.host, " | ".join(f.hex(" ") for f in chunk))
+            _LOGGER.debug("-> %s : %s", self.host, text)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub = UplighterHub(hass, entry)
     await hub.async_start()
     entry.runtime_data = hub
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[hub.family])
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
@@ -105,7 +112,7 @@ async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS[entry.runtime_data.family])
     if ok:
         entry.runtime_data.stop()
     return ok

@@ -1,10 +1,13 @@
-"""Protocole local du lampadaire Govee Uplighter H60B0, sans dépendance à Home Assistant.
+"""Protocole local des lampadaires Govee H60B0 (Uplighter) et H6076 (Floor Lamp Basic), sans Home Assistant.
 
 Trames et règles reprises de SamWiIIiams/govee-lan-bridge (licence MIT), qui les a relevées dans le
 trafic Bluetooth de l'app Govee Home et vérifiées sur la lampe. Chaque trame fait 20 octets (données,
 zéros, XOR) ; plusieurs partent dans un message LAN ``ptReal`` vers le port UDP 4003.
 
 Constaté sur la lampe de Louis le 2026-11-05 : blanc du plafond et du bas réglés séparément, débit 0-100.
+H6076 (famille « segments » du même projet), constaté le 2026-12-02 : segment 1 en bas, couleur et
+luminosité par segment (``33 05 15``), dégradé ``33 14 01`` ; marche, luminosité et couleur de toute la
+lampe par les commandes LAN documentées (``turn``, ``brightness``, ``colorwc``).
 """
 from __future__ import annotations
 
@@ -229,6 +232,9 @@ class Uplighter:
             return self.section_frames("side", {"on": True}, protect)
         return self.power_on_frames() + [f_section(2, True)] + self.side_segment_frames(sorted(seg_cmds))
 
+    def apply_all(self, pending: dict) -> tuple[list[tuple[str, dict]], list[bytes]]:
+        return [], self.apply(pending)
+
     def apply(self, pending: dict) -> list[bytes]:
         """Traduit un lot de commandes (``lamp``, zones, ``segments``, ``flow``) en trames, sans doublon."""
         frames: list[bytes] = []
@@ -257,3 +263,92 @@ class Uplighter:
             if f not in unique:
                 unique.append(f)
         return unique
+
+
+# -- H6076 Floor Lamp Basic : colonne RGBIC de 7 segments -------------------------------------------
+
+SEG_MIN_K, SEG_MAX_K = 2200, 6500
+
+
+def mask_bytes(mask: int, width: int = 2) -> tuple[int, ...]:
+    return tuple((mask >> (8 * i)) & 0xFF for i in range(width))
+
+
+def f_seg_rgb(r: int, g: int, b: int, mask: int) -> bytes:
+    return frame(0x33, 0x05, 0x15, 0x01, r, g, b, 0, 0, 0, 0, 0, *mask_bytes(mask))
+
+
+def f_seg_brightness(p: int, mask: int) -> bytes:
+    return frame(0x33, 0x05, 0x15, 0x02, p, *mask_bytes(mask))
+
+
+def f_gradient(on: bool) -> bytes:
+    return frame(0x33, 0x14, 1 if on else 0)
+
+
+class SegmentLamp:
+    """État supposé et commandes du H6076 : toute la lampe, ses segments (1 = en bas) et le dégradé.
+
+    Commande ``lamp`` : ``on``, ``brightness`` (0-255), ``rgb`` ou ``kelvin`` ; ``segments`` :
+    {index 0..n-1: {``on``, ``rgb``, ``brightness``}} ; ``gradient`` : bool.
+    """
+
+    def __init__(self, segments: int = 7) -> None:
+        self.n = segments
+        self.power = {"on": True, "brightness": 255, "mode": "color_temp", "kelvin": 4000, "rgb": DEFAULT_RGB}
+        self.segs = [{"on": True, "rgb": DEFAULT_RGB, "brightness": 255} for _ in range(segments)]
+        self.gradient = False
+
+    def apply_all(self, pending: dict) -> tuple[list[tuple[str, dict]], list[bytes]]:
+        """Commandes LAN documentées d'abord, puis trames ``ptReal`` (envoyées dans cet ordre)."""
+        cmds: list[tuple[str, dict]] = []
+        frames: list[bytes] = []
+        p = self.power
+        lamp = pending.get("lamp")
+        if lamp is not None and lamp.get("on") is False:
+            p["on"] = False
+            return [("turn", {"value": 0})], []
+        if lamp is not None or pending.get("segments") or "gradient" in pending:
+            if not p["on"] or lamp is not None:
+                cmds.append(("turn", {"value": 1}))
+            p["on"] = True
+        if lamp is not None:
+            if lamp.get("brightness") is not None:
+                p["brightness"] = int(lamp["brightness"])
+                cmds.append(("brightness", {"value": pct(p["brightness"])}))
+            if lamp.get("rgb") is not None:
+                p["rgb"], p["mode"] = tuple(int(v) for v in lamp["rgb"]), "rgb"
+                for seg in self.segs:
+                    seg.update(on=True, rgb=p["rgb"])
+                cmds.append(("colorwc", {"color": dict(zip("rgb", p["rgb"])), "colorTemInKelvin": 0}))
+            elif lamp.get("kelvin") is not None:
+                p["kelvin"], p["mode"] = max(SEG_MIN_K, min(SEG_MAX_K, int(lamp["kelvin"]))), "color_temp"
+                for seg in self.segs:
+                    seg.update(on=True, rgb=kelvin_to_rgb(p["kelvin"]))
+                cmds.append(("colorwc", {"color": {"r": 0, "g": 0, "b": 0}, "colorTemInKelvin": p["kelvin"]}))
+        seg_cmds = {i: c for i, c in (pending.get("segments") or {}).items() if 0 <= i < self.n}
+        if seg_cmds:
+            p["mode"] = "segments"
+            colours: dict[tuple, int] = {}
+            levels: dict[int, int] = {}
+            for i, c in seg_cmds.items():
+                seg = self.segs[i]
+                if c.get("on") is False:
+                    seg["on"] = False
+                elif c.get("on") or c.get("rgb") is not None or c.get("brightness") is not None:
+                    seg["on"] = True
+                if c.get("rgb") is not None:
+                    seg["rgb"] = tuple(int(v) for v in c["rgb"])
+                if c.get("brightness") is not None:
+                    seg["brightness"] = int(c["brightness"])
+                key = seg["rgb"] if seg["on"] else (0, 0, 0)  # segment éteint = noir
+                colours[key] = colours.get(key, 0) | (1 << i)
+                if c.get("brightness") is not None and seg["on"]:
+                    lv = pct(seg["brightness"])
+                    levels[lv] = levels.get(lv, 0) | (1 << i)
+            frames += [f_seg_rgb(*k, mask=m) for k, m in colours.items()]
+            frames += [f_seg_brightness(lv, m) for lv, m in levels.items()]
+        if "gradient" in pending:
+            self.gradient = bool(pending["gradient"])
+            frames.append(f_gradient(self.gradient))
+        return cmds, frames
