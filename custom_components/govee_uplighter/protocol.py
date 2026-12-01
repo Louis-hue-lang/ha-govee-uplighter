@@ -352,3 +352,29 @@ class SegmentLamp:
             self.gradient = bool(pending["gradient"])
             frames.append(f_gradient(self.gradient))
         return cmds, frames
+
+
+# -- Synchro : recopie d'une commande d'une lampe sur une autre -----------------------------------
+
+def mirror(src: str, dst: str, key: str, cmd) -> list[tuple[str, dict]]:
+    """Commandes équivalentes pour une lampe de famille ``dst`` (``sections`` = H60B0, ``segments`` = H6076).
+
+    Recopié : marche / arrêt, luminosité générale, et la teinte principale (couleur ou blanc) entre
+    l'Ondulante du H60B0 et toute la colonne du H6076. Le reste (anneau, bas, segments, dégradé, débit)
+    reste propre à chaque lampe.
+    """
+    if src == dst:
+        return [(key, dict(cmd) if isinstance(cmd, dict) else cmd)]
+    if not isinstance(cmd, dict):
+        return []
+    tint = {k: cmd[k] for k in ("rgb", "kelvin") if cmd.get(k) is not None}
+    if key == "lamp":
+        if cmd.get("on") is False:
+            return [("lamp", {"on": False})]
+        out = [("lamp", {k: v for k, v in (("on", True), ("brightness", cmd.get("brightness"))) if v is not None})]
+        if dst == "sections" and tint:  # colonne -> plafond du H60B0
+            out.append(("ripple", dict(tint, on=True)))
+        return out
+    if key == "ripple" and dst == "segments" and cmd.get("on") is not False:
+        return [("lamp", dict(tint, on=True))]
+    return []

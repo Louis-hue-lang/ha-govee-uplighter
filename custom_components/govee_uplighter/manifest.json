@@ -8,5 +8,5 @@
   "iot_class": "assumed_state",
   "issue_tracker": "https://github.com/Louis-hue-lang/ha-govee-uplighter/issues",
   "requirements": [],
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

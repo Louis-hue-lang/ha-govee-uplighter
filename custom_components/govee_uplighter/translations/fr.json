@@ -45,6 +45,9 @@
     "switch": {
       "gradient": {
         "name": "Dégradé"
+      },
+      "sync": {
+        "name": "Synchro des lampes"
       }
     }
   },

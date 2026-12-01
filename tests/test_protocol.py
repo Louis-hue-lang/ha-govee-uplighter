@@ -96,3 +96,30 @@ def test_h6076_segment_off_is_black():
     lamp = P.SegmentLamp()
     _, frames = lamp.apply_all({"segments": {3: {"on": False}}})
     assert hexf(frames[0]).startswith("33 05 15 01 00 00 00 00 00 00 00 00 08 00")
+
+
+# -- Synchro ---------------------------------------------------------------------------------------
+
+def test_mirror_ripple_tint_to_column():
+    assert P.mirror("sections", "segments", "ripple", {"on": True, "kelvin": 2700}) == [("lamp", {"kelvin": 2700, "on": True})]
+    assert P.mirror("sections", "segments", "ripple", {"on": False}) == []
+    assert P.mirror("sections", "segments", "side", {"on": True, "rgb": (255, 0, 0)}) == []
+
+
+def test_mirror_column_to_uplighter_ripple():
+    out = P.mirror("segments", "sections", "lamp", {"on": True, "brightness": 128, "rgb": (0, 0, 255)})
+    assert out == [("lamp", {"on": True, "brightness": 128}), ("ripple", {"rgb": (0, 0, 255), "on": True})]
+    assert P.mirror("segments", "sections", "segments", {0: {"rgb": (1, 2, 3)}}) == []
+    assert P.mirror("segments", "sections", "gradient", True) == []
+
+
+def test_mirror_power_off_both_ways():
+    assert P.mirror("segments", "sections", "lamp", {"on": False}) == [("lamp", {"on": False})]
+    assert P.mirror("sections", "segments", "lamp", {"on": False}) == [("lamp", {"on": False})]
+
+
+def test_mirrored_column_kelvin_is_clamped_on_uplighter():
+    u = P.Uplighter()
+    for key, cmd in P.mirror("segments", "sections", "lamp", {"on": True, "kelvin": 2200}):
+        frames = u.apply({key: cmd})
+    assert u.state["ripple"]["kelvin"] == 2700

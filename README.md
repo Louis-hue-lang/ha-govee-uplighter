@@ -23,6 +23,10 @@ Action `govee_uplighter.set_segments` sur la lumière Latérale : couleur, blanc
 
 `govee_uplighter.set_segments` sur cette lumière : couleur ou luminosité des segments 1 (en bas) à 7.
 
+## Synchro des lampes
+
+Interrupteur « Synchro des lampes », présent sur chaque lampe et commun à toutes. Activé, une commande donnée à une lampe est recopiée sur les autres : marche / arrêt, luminosité générale, et teinte principale (couleur ou blanc). Entre un H60B0 et un H6076, la teinte passe de l'Ondulante (plafond) à toute la colonne, et inversement. L'anneau, la lampe du bas, les segments, le dégradé et le débit restent propres à chaque lampe. Un H6076 en blanc sous 2700 K donne 2700 K sur le H60B0, son minimum.
+
 ## Règles du H60B0
 
 - Deux zones au plus : en allumer une troisième éteint celle allumée depuis le plus longtemps.
