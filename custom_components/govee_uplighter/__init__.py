@@ -65,6 +65,7 @@ class UplighterHub:
         self._lock = asyncio.Lock()
         self._last = 0.0
         self._transport: asyncio.DatagramTransport | None = None
+        self._resend: asyncio.Task | None = None
 
     @property
     def signal(self) -> str:
@@ -78,6 +79,8 @@ class UplighterHub:
     def stop(self) -> None:
         if self._timer:
             self._timer.cancel()
+        if self._resend is not None:
+            self._resend.cancel()
         if self._transport:
             self._transport.close()
 
@@ -120,7 +123,11 @@ class UplighterHub:
         power_cmds = [c for c in cmds if c[0] == "turn"]
         power_frames = [f for f in frames if f[:2] == b"\x33\x01"]
         if power_cmds or power_frames:
-            self.entry.async_create_background_task(
+            # Un nouvel ordre annule le renvoi du précédent : un « éteindre » renvoyé après un
+            # « allumer » plus récent éteindrait la lampe
+            if self._resend is not None:
+                self._resend.cancel()
+            self._resend = self.entry.async_create_background_task(
                 self.hass, self._async_resend(power_frames, power_cmds), "govee_uplighter_resend"
             )
 
