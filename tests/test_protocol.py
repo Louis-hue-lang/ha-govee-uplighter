@@ -137,3 +137,15 @@ def test_snapshot_column_in_segments_mode_uses_middle_segment():
     lamp = P.SegmentLamp()
     lamp.apply_all({"segments": {3: {"rgb": (0, 255, 0)}}})
     assert lamp.snapshot() == [("lamp", {"on": True, "brightness": 255, "rgb": (0, 255, 0)})]
+
+
+# -- devStatus ------------------------------------------------------------------------------------
+
+def test_status_updates_power_and_brightness():
+    u = P.Uplighter()
+    assert u.apply_status({"onOff": 0, "brightness": 100}) is True
+    assert u.power["on"] is False
+    assert u.apply_status({"onOff": 0, "brightness": 100}) is False  # rien de nouveau
+    lamp = P.SegmentLamp()
+    assert lamp.apply_status({"onOff": 1, "brightness": 50}) is True
+    assert P.pct(lamp.power["brightness"]) == 50

@@ -14,6 +14,11 @@ class UplighterEntity(Entity):
     _attr_should_poll = False
     _attr_assumed_state = True  # la lampe ne renvoie pas l'état de ses zones
 
+    @property
+    def available(self) -> bool:
+        """Indisponible quand la lampe ne répond plus (débranchée, hors réseau)."""
+        return self.hub.available
+
     def __init__(self, hub: UplighterHub, key: str) -> None:
         self.hub = hub
         self.key = key

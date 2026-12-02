@@ -110,6 +110,19 @@ def apply_colour(target: dict, cmd: dict) -> bool:
     return changed
 
 
+def _status_power(power: dict, data: dict) -> bool:
+    """Recopie onOff (0/1) et brightness (1-100) d'une réponse devStatus dans ``power``."""
+    changed = False
+    if data.get("onOff") in (0, 1) and power["on"] != bool(data["onOff"]):
+        power["on"] = bool(data["onOff"])
+        changed = True
+    b = data.get("brightness")
+    if isinstance(b, int) and 1 <= b <= 100 and pct(power["brightness"]) != b:
+        power["brightness"] = round(b * 255 / 100)
+        changed = True
+    return changed
+
+
 class Uplighter:
     """État supposé de la lampe et traduction des commandes en trames.
 
@@ -235,6 +248,10 @@ class Uplighter:
     def apply_all(self, pending: dict) -> tuple[list[tuple[str, dict]], list[bytes]]:
         return [], self.apply(pending)
 
+    def apply_status(self, data: dict) -> bool:
+        """Réponse devStatus : marche / arrêt et luminosité générale réels ; True si l'état a changé."""
+        return _status_power(self.power, data)
+
     def snapshot(self) -> list[tuple[str, dict]]:
         """Marche, luminosité générale et teinte de l'Ondulante, en commandes (pour la Synchro)."""
         if not self.power["on"]:
@@ -308,6 +325,10 @@ class SegmentLamp:
         self.power = {"on": True, "brightness": 255, "mode": "color_temp", "kelvin": 4000, "rgb": DEFAULT_RGB}
         self.segs = [{"on": True, "rgb": DEFAULT_RGB, "brightness": 255} for _ in range(segments)]
         self.gradient = False
+
+    def apply_status(self, data: dict) -> bool:
+        """Réponse devStatus : marche / arrêt et luminosité réels ; True si l'état a changé."""
+        return _status_power(self.power, data)
 
     def snapshot(self) -> list[tuple[str, dict]]:
         """Marche, luminosité et teinte de toute la lampe, en commandes (pour la Synchro).

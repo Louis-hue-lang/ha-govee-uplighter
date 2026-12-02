@@ -22,7 +22,10 @@ from .const import (
     MAX_FRAMES,
     MIN_GAP,
     MODELS,
+    OFFLINE_AFTER,
+    POLL_INTERVAL,
     POWER_RESEND_DELAY,
+    STATUS_QUIET,
     SIGNAL_SYNC,
     SIGNAL_UPDATE,
 )
@@ -57,7 +60,19 @@ def set_sync_master(hass: HomeAssistant, entry_id: str | None) -> None:
 
 
 class _Sender(asyncio.DatagramProtocol):
-    """Rien à recevoir : la lampe répond sur le port 4002, que l'intégration Govee cloud écoute déjà."""
+    """La lampe renvoie sa réponse devStatus vers le port d'envoi de ce socket, qui n'est qu'à nous
+    (le port 4002 des annonces reste à l'intégration Govee cloud)."""
+
+    def __init__(self, hub: "UplighterHub") -> None:
+        self.hub = hub
+
+    def datagram_received(self, data: bytes, addr) -> None:
+        try:
+            msg = json.loads(data)["msg"]
+        except (ValueError, KeyError, TypeError):
+            return
+        if msg.get("cmd") == "devStatus" and isinstance(msg.get("data"), dict):
+            self.hub.on_status(msg["data"])
 
 
 class UplighterHub:
@@ -74,8 +89,12 @@ class UplighterHub:
         self._timer: asyncio.TimerHandle | None = None
         self._lock = asyncio.Lock()
         self._last = 0.0
+        self._last_command = 0.0
         self._transport: asyncio.DatagramTransport | None = None
         self._resend: asyncio.Task | None = None
+        self._poll: asyncio.Task | None = None
+        self._seen = time.monotonic()  # disponible au démarrage, jusqu'à OFFLINE_AFTER sans réponse
+        self.available = True
 
     @property
     def signal(self) -> str:
@@ -83,14 +102,48 @@ class UplighterHub:
 
     async def async_start(self) -> None:
         self._transport, _ = await self.hass.loop.create_datagram_endpoint(
-            _Sender, remote_addr=(self.host, LAMP_PORT)
+            lambda: _Sender(self), remote_addr=(self.host, LAMP_PORT)
         )
+        self._poll = self.entry.async_create_background_task(self.hass, self._async_poll(), "govee_uplighter_poll")
+
+    async def _async_poll(self) -> None:
+        """Interroge la lampe ; sans réponse depuis OFFLINE_AFTER, elle est indisponible."""
+        msg = json.dumps({"msg": {"cmd": "devStatus", "data": {}}}).encode()
+        while True:
+            async with self._lock:
+                wait = self._last + MIN_GAP - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                if self._transport is not None:
+                    self._transport.sendto(msg)
+                    self._last = time.monotonic()
+            await asyncio.sleep(POLL_INTERVAL)
+            if self.available and time.monotonic() - self._seen > OFFLINE_AFTER:
+                _LOGGER.info("%s (%s) ne répond plus : indisponible", self.entry.title, self.host)
+                self.available = False
+                async_dispatcher_send(self.hass, self.signal)
+
+    @callback
+    def on_status(self, data: dict) -> None:
+        """Réponse devStatus : la lampe est là ; reprendre son vrai marche / arrêt et sa luminosité
+        (changés par son bouton ou l'app), sauf juste après un envoi où la réponse peut être ancienne."""
+        self._seen = time.monotonic()
+        changed = not self.available
+        if changed:
+            _LOGGER.info("%s (%s) répond de nouveau", self.entry.title, self.host)
+        self.available = True
+        if time.monotonic() - self._last_command > STATUS_QUIET and not self._pending:
+            changed |= self.model.apply_status(data)
+        if changed:
+            async_dispatcher_send(self.hass, self.signal)
 
     def stop(self) -> None:
         if self._timer:
             self._timer.cancel()
         if self._resend is not None:
             self._resend.cancel()
+        if self._poll is not None:
+            self._poll.cancel()
         if self._transport:
             self._transport.close()
 
@@ -129,6 +182,7 @@ class UplighterHub:
     def _flush(self) -> None:
         pending, self._pending, self._timer = self._pending, {}, None
         cmds, frames = self.model.apply_all(pending)
+        self._last_command = time.monotonic()
         async_dispatcher_send(self.hass, self.signal)
         if cmds or frames:
             self.entry.async_create_background_task(self.hass, self.async_send(frames, cmds), "govee_uplighter_send")

@@ -21,6 +21,12 @@ class SyncSelect(UplighterEntity, SelectEntity, RestoreEntity):
     Options : « Désactivée », puis le nom de chaque lampe (sa meneuse)."""
 
     _attr_assumed_state = False
+
+    @property
+    def available(self) -> bool:
+        """Toujours disponible : le réglage de Synchro reste lisible quand cette lampe est débranchée
+        (c'est justement le cas où les suiveuses doivent réagir)."""
+        return True
     _attr_icon = "mdi:sync"
 
     def __init__(self, hub) -> None:
