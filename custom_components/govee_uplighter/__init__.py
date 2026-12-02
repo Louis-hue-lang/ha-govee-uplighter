@@ -22,6 +22,7 @@ from .const import (
     MAX_FRAMES,
     MIN_GAP,
     MODELS,
+    POWER_RESEND_DELAY,
     SIGNAL_SYNC,
     SIGNAL_UPDATE,
 )
@@ -114,6 +115,18 @@ class UplighterHub:
         async_dispatcher_send(self.hass, self.signal)
         if cmds or frames:
             self.entry.async_create_background_task(self.hass, self.async_send(frames, cmds), "govee_uplighter_send")
+        # Marche / arrêt renvoyé une fois : le Wi-Fi de la lampe en a perdu un (H6076, 2026-12-02),
+        # laissant la lampe éteinte alors qu'elle était affichée allumée. Le renvoyer est sans effet.
+        power_cmds = [c for c in cmds if c[0] == "turn"]
+        power_frames = [f for f in frames if f[:2] == b"\x33\x01"]
+        if power_cmds or power_frames:
+            self.entry.async_create_background_task(
+                self.hass, self._async_resend(power_frames, power_cmds), "govee_uplighter_resend"
+            )
+
+    async def _async_resend(self, frames: list[bytes], cmds: list[tuple[str, dict]]) -> None:
+        await asyncio.sleep(POWER_RESEND_DELAY)
+        await self.async_send(frames, cmds)
 
     async def async_send(self, frames: list[bytes], cmds: list[tuple[str, dict]] | None = None) -> None:
         """Commandes LAN documentées d'abord, puis les trames ptReal, chaque message espacé de MIN_GAP."""
