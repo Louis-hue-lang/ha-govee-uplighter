@@ -29,6 +29,58 @@ Liste « Synchro des lampes », présente sur chaque lampe et commune à toutes 
 
 La carte `custom:govee-sync-card` de [ha-govee-lamp-card](https://github.com/Louis-hue-lang/ha-govee-lamp-card) l'affiche en interrupteur à 3 positions.
 
+### Suiveuse éteinte quand la meneuse est débranchée
+
+La Synchro ne recopie que les commandes passées par Home Assistant. Pour qu'une lampe suiveuse s'éteigne aussi quand la meneuse est éteinte par son bouton, par l'app Govee ou **débranchée**, il faut voir la meneuse disparaître :
+
+- **Matter** (si la lampe y est aussi reliée) voit vite un arrêt par bouton ou app, mais peut mettre plusieurs minutes à voir une lampe débranchée ;
+- un **Ping** (intégration officielle Ping sur l'adresse IP de la meneuse), relancé toutes les 10 s, voit un débranchement en 10 à 15 s (constaté sur un H60B0).
+
+L'intégration ne peut pas interroger elle-même les lampes : elles répondent à `devStatus` sur le port 4002, déjà tenu par l'intégration Govee cloud, et depuis un port source aléatoire.
+
+Exemple (H60B0 meneur « Lampadaire », H6076 suiveur ; `binary_sensor.lampadaire_branche` = Ping du H60B0, `light.h60b0` = sa lumière Matter) :
+
+```yaml
+- alias: "Synchro : la colonne suit l'extinction du lampadaire"
+  mode: single
+  triggers:
+    - trigger: state            # bouton ou app (pas au démarrage de HA)
+      entity_id: light.h60b0
+      to: "off"
+      not_from: [unavailable, unknown]
+    - trigger: state            # débranché : le Ping ne répond plus
+      entity_id: binary_sensor.lampadaire_branche
+      from: "on"
+      to: "off"
+    - trigger: state            # Matter, s'il le voit avant
+      entity_id: light.h60b0
+      from: "on"
+      to: unavailable
+      for: { seconds: 10 }
+  conditions:
+    - condition: state
+      entity_id: select.lampadaire_synchro_des_lampes
+      state: Lampadaire
+  actions:
+    - action: light.turn_off
+      target: { entity_id: light.lampe_colonne }
+
+- alias: "Synchro : Ping du lampadaire toutes les 10 s"
+  mode: single
+  triggers:
+    - trigger: time_pattern
+      seconds: "/10"
+  conditions:
+    - condition: state
+      entity_id: select.lampadaire_synchro_des_lampes
+      state: Lampadaire
+  actions:
+    - action: homeassistant.update_entity
+      target: { entity_id: binary_sensor.lampadaire_branche }
+```
+
+La suiveuse ne se rallume pas d'elle-même au retour de la meneuse.
+
 ## Règles du H60B0
 
 - Deux zones au plus : en allumer une troisième éteint celle allumée depuis le plus longtemps.
