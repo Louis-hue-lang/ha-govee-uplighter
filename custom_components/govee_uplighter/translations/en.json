@@ -45,7 +45,9 @@
     "switch": {
       "gradient": {
         "name": "Gradient"
-      },
+      }
+    },
+    "select": {
       "sync": {
         "name": "Lamp sync"
       }

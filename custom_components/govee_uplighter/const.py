@@ -14,3 +14,4 @@ BATCH_WINDOW = 0.15  # s : les commandes aussi rapprochées (une scène HA) form
 POWER_RESEND_DELAY = 1.0  # s : marche / arrêt renvoyé une fois après ce délai (paquet parfois perdu)
 SIGNAL_UPDATE = f"{DOMAIN}_update_{{}}"
 SIGNAL_SYNC = f"{DOMAIN}_sync"
+SYNC_OFF = "Désactivée"  # option « pas de lampe meneuse » de la Synchro

@@ -235,6 +235,16 @@ class Uplighter:
     def apply_all(self, pending: dict) -> tuple[list[tuple[str, dict]], list[bytes]]:
         return [], self.apply(pending)
 
+    def snapshot(self) -> list[tuple[str, dict]]:
+        """Marche, luminosité générale et teinte de l'Ondulante, en commandes (pour la Synchro)."""
+        if not self.power["on"]:
+            return [("lamp", {"on": False})]
+        out = [("lamp", {"on": True, "brightness": self.power["brightness"]})]
+        r = self.state["ripple"]
+        if r["on"]:
+            out.append(("ripple", {"on": True, "rgb": r["rgb"]} if r["mode"] == "rgb" else {"on": True, "kelvin": r["kelvin"]}))
+        return out
+
     def apply(self, pending: dict) -> list[bytes]:
         """Traduit un lot de commandes (``lamp``, zones, ``segments``, ``flow``) en trames, sans doublon."""
         frames: list[bytes] = []
@@ -298,6 +308,19 @@ class SegmentLamp:
         self.power = {"on": True, "brightness": 255, "mode": "color_temp", "kelvin": 4000, "rgb": DEFAULT_RGB}
         self.segs = [{"on": True, "rgb": DEFAULT_RGB, "brightness": 255} for _ in range(segments)]
         self.gradient = False
+
+    def snapshot(self) -> list[tuple[str, dict]]:
+        """Marche, luminosité et teinte de toute la lampe, en commandes (pour la Synchro).
+        Réglée segment par segment, la colonne donne la couleur de son segment du milieu."""
+        p = self.power
+        if not p["on"]:
+            return [("lamp", {"on": False})]
+        cmd = {"on": True, "brightness": p["brightness"]}
+        if p["mode"] == "color_temp":
+            cmd["kelvin"] = p["kelvin"]
+        else:
+            cmd["rgb"] = p["rgb"] if p["mode"] == "rgb" else self.segs[self.n // 2]["rgb"]
+        return [("lamp", cmd)]
 
     def apply_all(self, pending: dict) -> tuple[list[tuple[str, dict]], list[bytes]]:
         """Commandes LAN documentées d'abord, puis trames ``ptReal`` (envoyées dans cet ordre)."""

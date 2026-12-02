@@ -25,7 +25,9 @@ Action `govee_uplighter.set_segments` sur la lumière Latérale : couleur, blanc
 
 ## Synchro des lampes
 
-Interrupteur « Synchro des lampes », présent sur chaque lampe et commun à toutes. Activé, une commande donnée à une lampe est recopiée sur les autres : marche / arrêt, luminosité générale, et teinte principale (couleur ou blanc). Entre un H60B0 et un H6076, la teinte passe de l'Ondulante (plafond) à toute la colonne, et inversement. L'anneau, la lampe du bas, les segments, le dégradé et le débit restent propres à chaque lampe. Un H6076 en blanc sous 2700 K donne 2700 K sur le H60B0, son minimum.
+Liste « Synchro des lampes », présente sur chaque lampe et commune à toutes : « Désactivée », ou le nom de la lampe **meneuse**. Les autres lampes suivent alors la meneuse (marche / arrêt, luminosité générale, teinte principale) ; en changer les recale aussitôt sur elle. Régler une lampe suiveuse ne modifie pas la meneuse. Entre un H60B0 et un H6076, la teinte passe de l'Ondulante (plafond) à toute la colonne, et inversement ; l'anneau, la lampe du bas, les segments, le dégradé et le débit restent propres à chaque lampe. Un H6076 en blanc sous 2700 K donne 2700 K sur le H60B0, son minimum.
+
+La carte `custom:govee-sync-card` de [ha-govee-lamp-card](https://github.com/Louis-hue-lang/ha-govee-lamp-card) l'affiche en interrupteur à 3 positions.
 
 ## Règles du H60B0
 

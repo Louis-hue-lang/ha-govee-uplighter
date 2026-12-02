@@ -30,20 +30,30 @@ from .protocol import SegmentLamp, Uplighter, mirror
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = {
-    "sections": [Platform.LIGHT, Platform.NUMBER, Platform.SWITCH],
-    "segments": [Platform.LIGHT, Platform.SWITCH],
+    "sections": [Platform.LIGHT, Platform.NUMBER, Platform.SELECT],
+    "segments": [Platform.LIGHT, Platform.SWITCH, Platform.SELECT],
 }
 
 
-def sync_on(hass: HomeAssistant) -> bool:
-    """Synchro des lampes : un seul réglage pour toute l'intégration, montré par un interrupteur par lampe."""
-    return hass.data.setdefault(DOMAIN, {}).get("sync", False)
+def sync_master(hass: HomeAssistant) -> str | None:
+    """Synchro des lampes : entry_id de la lampe meneuse, ou None (chacune indépendante).
+    Un seul réglage pour toute l'intégration, montré par une liste sur chaque lampe."""
+    return hass.data.setdefault(DOMAIN, {}).get("master")
 
 
 @callback
-def set_sync(hass: HomeAssistant, on: bool) -> None:
-    hass.data.setdefault(DOMAIN, {})["sync"] = on
+def set_sync_master(hass: HomeAssistant, entry_id: str | None) -> None:
+    """Change de meneuse ; les autres lampes reprennent aussitôt son état (marche, luminosité, teinte)."""
+    hass.data.setdefault(DOMAIN, {})["master"] = entry_id
     async_dispatcher_send(hass, SIGNAL_SYNC)
+    if entry_id is None:
+        return
+    entries = {e.entry_id: e for e in hass.config_entries.async_loaded_entries(DOMAIN)}
+    if entry_id not in entries:
+        return
+    master = entries[entry_id].runtime_data
+    for key, cmd in master.model.snapshot():
+        master.forward(key, cmd)
 
 
 class _Sender(asyncio.DatagramProtocol):
@@ -88,7 +98,7 @@ class UplighterHub:
     def queue(self, key: str, cmd, mirrored: bool = False) -> None:
         """Ajoute une commande au lot en cours ; le lot part BATCH_WINDOW après la première.
 
-        Synchro activée : la commande est aussi traduite pour les autres lampes (une seule fois, sans rebond).
+        Lampe meneuse de la Synchro : la commande est aussi traduite pour les autres lampes (sans rebond).
         """
         if isinstance(cmd, dict) and key != "segments":
             cmd = {k: v for k, v in cmd.items() if v is not None}  # ne pas effacer une valeur du même lot
@@ -102,8 +112,12 @@ class UplighterHub:
             self._pending[key] = cmd
         if self._timer is None:
             self._timer = self.hass.loop.call_later(BATCH_WINDOW, self._flush)
-        if mirrored or not sync_on(self.hass):
-            return
+        if not mirrored and sync_master(self.hass) == self.entry.entry_id:
+            self.forward(key, cmd)
+
+    @callback
+    def forward(self, key: str, cmd) -> None:
+        """Recopie une commande, traduite, sur les autres lampes de l'intégration."""
         for other in self.hass.config_entries.async_loaded_entries(DOMAIN):
             hub = other.runtime_data
             if hub is self:

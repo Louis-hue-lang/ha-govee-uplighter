@@ -123,3 +123,17 @@ def test_mirrored_column_kelvin_is_clamped_on_uplighter():
     for key, cmd in P.mirror("segments", "sections", "lamp", {"on": True, "kelvin": 2200}):
         frames = u.apply({key: cmd})
     assert u.state["ripple"]["kelvin"] == 2700
+
+
+def test_snapshot_uplighter_gives_power_brightness_and_ripple_tint():
+    u = P.Uplighter()
+    u.apply({"lamp": {"on": True, "brightness": 128}, "ripple": {"on": True, "kelvin": 3000}})
+    assert u.snapshot() == [("lamp", {"on": True, "brightness": 128}), ("ripple", {"on": True, "kelvin": 3000})]
+    u.apply({"lamp": {"on": False}})
+    assert u.snapshot() == [("lamp", {"on": False})]
+
+
+def test_snapshot_column_in_segments_mode_uses_middle_segment():
+    lamp = P.SegmentLamp()
+    lamp.apply_all({"segments": {3: {"rgb": (0, 255, 0)}}})
+    assert lamp.snapshot() == [("lamp", {"on": True, "brightness": 255, "rgb": (0, 255, 0)})]
