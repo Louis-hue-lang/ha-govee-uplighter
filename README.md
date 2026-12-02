@@ -29,10 +29,6 @@ Liste « Synchro des lampes », présente sur chaque lampe et commune à toutes 
 
 La carte `custom:govee-sync-card` de [ha-govee-lamp-card](https://github.com/Louis-hue-lang/ha-govee-lamp-card) l'affiche en interrupteur à 3 positions.
 
-## Présence et état réel
-
-Toutes les 5 s, l'intégration demande son état à chaque lampe (`devStatus`). Sans réponse pendant 15 s (lampe débranchée, hors réseau), ses entités deviennent **indisponibles**. Les réponses servent aussi à reprendre le vrai marche / arrêt et la luminosité quand la lampe est changée par son bouton ou l'app Govee (pas l'état des zones ni des segments, que la lampe ne donne pas).
-
 ## Règles du H60B0
 
 - Deux zones au plus : en allumer une troisième éteint celle allumée depuis le plus longtemps.

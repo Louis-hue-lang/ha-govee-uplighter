@@ -24,8 +24,7 @@ class SyncSelect(UplighterEntity, SelectEntity, RestoreEntity):
 
     @property
     def available(self) -> bool:
-        """Toujours disponible : le réglage de Synchro reste lisible quand cette lampe est débranchée
-        (c'est justement le cas où les suiveuses doivent réagir)."""
+        """Toujours disponible : le réglage de Synchro reste lisible quand cette lampe est débranchée."""
         return True
     _attr_icon = "mdi:sync"
 
